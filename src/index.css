@@ -1,0 +1,414 @@
+@import "tailwindcss";
+
+@theme {
+  --font-christmas: "Mountains of Christmas", Georgia, serif;
+  --font-hand: "Caveat", cursive, Georgia, serif;
+  --font-sans: "Nunito", system-ui, -apple-system, sans-serif;
+
+  --color-night: #0f1d3a;
+  --color-pine: #1f6a4d;
+  --color-berry: #c8334a;
+  --color-gold: #f4c55a;
+  --color-gold-light: #ffe08a;
+  --color-gold-dark: #a9771c;
+  --color-snow: #f7f3ea;
+  --color-ink: #3a2a20;
+}
+
+/* =========================================================
+   Active Theme Variables & Base Styles
+   ========================================================= */
+@layer base {
+  :root {
+    --night: #0f1d3a;
+    --pine: #1f6a4d;
+    --berry: #c8334a;
+    --gold: #f4c55a;
+    --gold-light: #ffe08a;
+    --gold-dark: #a9771c;
+    --snow: #f7f3ea;
+    --ink: #3a2a20;
+
+    --bg: radial-gradient(120% 90% at 50% 0, #e0213d, #a30d25 45%, #4a0410) fixed;
+    --heading-shadow: 0 4px 0 #5c0513, 0 0 28px #ffe08a88;
+    --btn-text: #6b0616;
+    --alt-text: #9c0d24;
+    --alt-shadow: #c9a9a0;
+    --stripe-a: #c4122f;
+    --stripe-b: #ffffff;
+    --door-bg: radial-gradient(#7a0a1d, #2a0208);
+    --present-bg: radial-gradient(#a30d25, #3a030d);
+    --paper-top: #c8334a;
+    --tile-accent: #1f6a4d;
+    --caption-gold: #ffd97d;
+  }
+
+  [data-theme='midnight'] {
+    --bg: radial-gradient(120% 90% at 50% 0, #234580, #0f1d3a 50%, #060d1c) fixed;
+    --heading-shadow: 0 4px 0 #081226, 0 0 28px #f4c55a66;
+    --btn-text: #0f1d3a;
+    --alt-text: #162a54;
+    --alt-shadow: #9ca9c4;
+    --stripe-a: #1f4f9c;
+    --stripe-b: #f4c55a;
+    --door-bg: radial-gradient(#1b3466, #070f21);
+    --present-bg: radial-gradient(#1a3160, #070e1d);
+    --paper-top: #1f4f9c;
+    --tile-accent: #1f4f9c;
+    --caption-gold: #ffe08a;
+  }
+
+  [data-theme='emerald'] {
+    --bg: radial-gradient(120% 90% at 50% 0, #238c60, #0f4c34 50%, #062116) fixed;
+    --heading-shadow: 0 4px 0 #07291c, 0 0 28px #ffe08a77;
+    --btn-text: #0c3d29;
+    --alt-text: #145a3d;
+    --alt-shadow: #9ab5a8;
+    --stripe-a: #1a724d;
+    --stripe-b: #fdf3dc;
+    --door-bg: radial-gradient(#17593e, #051c12);
+    --present-bg: radial-gradient(#175e41, #062015);
+    --paper-top: #c8334a;
+    --tile-accent: #1f6a4d;
+    --caption-gold: #ffe08a;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+  }
+
+  h1,
+  h2 {
+    font-family: var(--font-christmas);
+    font-weight: 700;
+    line-height: 1.08;
+    margin: 0 auto 0.875rem;
+    max-width: 720px;
+    text-shadow: var(--heading-shadow);
+    text-align: center;
+  }
+
+  h1 {
+    font-size: clamp(34px, 7.6vw, 62px);
+  }
+
+  h2 {
+    font-size: clamp(28px, 6.2vw, 50px);
+  }
+}
+
+/* Unlayered so active theme background always wins over initial :where() fallback */
+html,
+body {
+  background: var(--bg);
+  color: var(--snow);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Lenis smooth scroll helpers */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+/* =========================================================
+   Festive Special Surfaces & Keyframes
+   ========================================================= */
+@layer components {
+  /* Candy-cane striped outer wrapper (pair with a solid inner cream panel — zero flicker/border bugs) */
+  .card-candy,
+  .modal-candy {
+    border: 0;
+    background: repeating-linear-gradient(
+      45deg,
+      var(--stripe-a) 0 14px,
+      var(--stripe-b) 14px 28px
+    );
+  }
+  .modal-candy {
+    background: repeating-linear-gradient(
+      45deg,
+      var(--stripe-a) 0 12px,
+      var(--stripe-b) 12px 24px
+    );
+  }
+
+  /* Tactile beveled buttons */
+  .btn-gold {
+    background: linear-gradient(var(--gold-light), var(--gold));
+    color: var(--btn-text);
+    box-shadow: 0 5px 0 var(--gold-dark), 0 8px 20px rgba(0, 0, 0, 0.22);
+  }
+  .btn-gold:active:not(:disabled) {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 var(--gold-dark);
+  }
+  .btn-gold.btn-sm {
+    box-shadow: 0 3px 0 var(--gold-dark);
+  }
+  .btn-gold.btn-sm:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 var(--gold-dark);
+  }
+
+  .btn-cream {
+    background: var(--snow);
+    color: var(--alt-text);
+    box-shadow: 0 5px 0 var(--alt-shadow), 0 8px 18px rgba(0, 0, 0, 0.16);
+  }
+  .btn-cream:active:not(:disabled) {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 var(--alt-shadow);
+  }
+  .btn-cream.btn-sm {
+    box-shadow: 0 3px 0 var(--alt-shadow);
+  }
+  .btn-cream.btn-sm:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 var(--alt-shadow);
+  }
+
+  /* Fairy light bulbs */
+  .lights i {
+    display: block;
+    width: 11px;
+    height: 16px;
+    border-radius: 50% 50% 45% 45%;
+    margin-top: 4px;
+    will-change: transform, opacity;
+    position: relative;
+  }
+  .lights i::before {
+    content: '';
+    position: absolute;
+    top: -4px;
+    left: 3px;
+    width: 5px;
+    height: 4px;
+    background: #334;
+    border-radius: 2px;
+  }
+  .lights i:nth-child(4n + 1) {
+    background: #ff5f7e;
+    box-shadow: 0 0 12px #ff5f7e, 0 0 22px #ff5f7e88;
+  }
+  .lights i:nth-child(4n + 2) {
+    background: #38d39f;
+    box-shadow: 0 0 12px #38d39f, 0 0 22px #38d39f88;
+  }
+  .lights i:nth-child(4n + 3) {
+    background: #5eb8ff;
+    box-shadow: 0 0 12px #5eb8ff, 0 0 22px #5eb8ff88;
+  }
+  .lights i:nth-child(4n) {
+    background: #ffd26a;
+    box-shadow: 0 0 12px #ffd26a, 0 0 22px #ffd26a88;
+  }
+
+  /* Falling snow (animated via GSAP) */
+  .flake {
+    position: fixed;
+    top: -40px;
+    color: #fff;
+    pointer-events: none;
+    will-change: transform;
+    user-select: none;
+  }
+
+  /* Photo tile accent */
+  .pic-tile-dashed {
+    border: 2px dashed var(--tile-accent);
+    color: var(--tile-accent);
+  }
+  .pic-tile-dashed.filled {
+    border: 2px solid #d8cfb8;
+  }
+
+  /* Polaroid tilts & hover */
+  .pol {
+    will-change: transform, opacity;
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s;
+  }
+  .pol:hover {
+    transform: scale(1.07) rotate(0deg) translateY(-4px) !important;
+    box-shadow: 0 22px 44px rgba(0, 0, 0, 0.48);
+    z-index: 6;
+  }
+  .pol-hero {
+    transform: rotate(-6deg);
+  }
+  .pol-portrait:nth-child(1) {
+    transform: rotate(-9deg) translateY(10px);
+  }
+  .pol-portrait:nth-child(2) {
+    transform: rotate(5.5deg) translateY(-12px);
+  }
+  .pol-portrait:nth-child(3) {
+    transform: rotate(-6.5deg) translateY(14px);
+  }
+  .pol-portrait:nth-child(4) {
+    transform: rotate(7.5deg) translateY(-4px);
+  }
+  .pol-portrait:nth-child(5) {
+    transform: rotate(-8deg) translateY(8px);
+  }
+  .pol-portrait:nth-child(6) {
+    transform: rotate(6deg) translateY(-6px);
+  }
+
+  /* Progressive lit Christmas tree (glow & twinkle driven by GSAP) */
+  .tree-btn {
+    transition: transform 0.25s, filter 0.7s ease;
+    filter: grayscale(0.92) brightness(0.58);
+  }
+  .tree-btn.lit-1 {
+    filter: grayscale(0.5) brightness(0.84) drop-shadow(0 0 12px rgba(255, 224, 138, 0.35));
+  }
+  .tree-btn.lit-2 {
+    filter: grayscale(0.18) brightness(1.02) drop-shadow(0 0 20px rgba(255, 224, 138, 0.6));
+  }
+  .tree-btn.lit {
+    filter: brightness(1.16) saturate(1.22) drop-shadow(0 0 30px rgba(255, 224, 138, 0.92));
+  }
+  .tree-btn.lit:hover {
+    transform: scale(1.06);
+  }
+
+  /* Floating 3D gift cutouts */
+  .gift-icon-wrap {
+    filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.4));
+    transition: filter 0.35s ease, transform 0.25s ease;
+  }
+  .gift-tile:hover .gift-icon-wrap {
+    transform: translateY(-6px) scale(1.08);
+    filter: drop-shadow(0 16px 26px rgba(0, 0, 0, 0.45))
+      drop-shadow(0 0 18px rgba(255, 224, 138, 0.55));
+  }
+  .gift-tile.done .gift-icon-wrap {
+    filter: drop-shadow(0 0 22px rgba(255, 224, 138, 0.9))
+      drop-shadow(0 10px 18px rgba(0, 0, 0, 0.35));
+  }
+
+  /* Scrollable ruled notebook stationery */
+  .paper-lined {
+    background: repeating-linear-gradient(
+        transparent 0 33px,
+        #e8dcc0 33px 34px
+      )
+      local #fffaf0;
+    border-top: 14px solid var(--paper-top);
+    line-height: 34px;
+    scrollbar-width: thin;
+    scrollbar-color: #c9a982 #fffaf0;
+  }
+  .paper-lined::-webkit-scrollbar {
+    width: 8px;
+  }
+  .paper-lined::-webkit-scrollbar-track {
+    background: #fffaf0;
+    border-radius: 0 8px 8px 0;
+  }
+  .paper-lined::-webkit-scrollbar-thumb {
+    background: #d2b48c;
+    border-radius: 999px;
+    border: 2px solid #fffaf0;
+  }
+  .paper-lined::-webkit-scrollbar-thumb:hover {
+    background: #b99363;
+  }
+
+  /* Wax seal pill */
+  .wax-seal-btn {
+    background: radial-gradient(circle at 30% 30%, #e03b54, #9b0f26);
+    box-shadow: 0 5px 0 #5b0715, 0 8px 18px rgba(155, 15, 38, 0.35);
+  }
+
+  /* Intro giftbox & 3D pine door */
+  .present-overlay-bg {
+    background: var(--present-bg);
+  }
+  .door-overlay-bg {
+    background: var(--door-bg);
+    perspective: 1100px;
+  }
+
+  .giftbox-ray {
+    background: radial-gradient(circle, #fff3c4, #ffd27a 55%, transparent 72%);
+  }
+  .giftbox-body {
+    background: linear-gradient(135deg, #fbf6ec, #d9c7a6);
+  }
+  .giftbox-body::before,
+  .giftbox-lid::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 30px;
+    transform: translateX(-50%);
+    background: linear-gradient(90deg, #d6aa4e, #f1d28c, #d6aa4e);
+  }
+  .giftbox-lid {
+    background: linear-gradient(135deg, #fffdf7, #e4d4b7);
+    transform-origin: left bottom;
+  }
+
+  .door-frame {
+    background: radial-gradient(circle, #fff, #ffe08a 45%, #f0932b);
+    box-shadow: 0 0 0 12px var(--snow), 0 0 60px rgba(255, 224, 138, 0.55);
+    perspective: 900px;
+  }
+  .door-leaf {
+    background: repeating-linear-gradient(
+      90deg,
+      #14503a 0 28px,
+      #0e3f2d 28px 30px,
+      #0b3325 30px 56px
+    );
+    transform-origin: left center;
+    box-shadow: inset -6px 0 18px rgba(0, 0, 0, 0.38);
+  }
+  .door-leaf::after {
+    content: '';
+    position: absolute;
+    right: 18px;
+    top: 56%;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fff3c4, #e5b241);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  }
+
+  /* Caption helper */
+  .hand-gold {
+    font-family: var(--font-hand);
+    color: var(--caption-gold);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
