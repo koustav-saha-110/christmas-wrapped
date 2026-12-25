@@ -6,16 +6,20 @@ import {
 } from './FestiveArt';
 import { DEFAULT_CAPTIONS, getChristmasCountdown } from '../utils/themes';
 import { parseYouTubeId } from '../utils/audio';
-import forYouImg from '../assets/for-you.jpg';
-import merryCatImg from '../assets/merry-christmas.jpg';
-import hugKittenImg from '../assets/sending-a-hug.jpg';
-import santaKnockGif from '../assets/santa-knock.gif';
-import sadSantaGif from '../assets/sad-santa.gif';
-import snowmanDanceGif from '../assets/snowman-dance.gif';
-import endHugGif from '../assets/end-hug.gif';
-import giftMemoriesImg from '../assets/gift-memories.webp';
-import giftLetterImg from '../assets/gift-letter.webp';
-import giftSongImg from '../assets/gift-song.webp';
+import { ASSETS } from '../utils/assets';
+
+const {
+  forYouImg,
+  merryCatImg,
+  hugKittenImg,
+  santaKnockGif,
+  sadSantaGif,
+  snowmanDanceGif,
+  endHugGif,
+  giftMemoriesImg,
+  giftLetterImg,
+  giftSongImg,
+} = ASSETS;
 
 const ORDER = ['knock', 'merry', 'gifts', 'memories', 'letter', 'music', 'end'];
 

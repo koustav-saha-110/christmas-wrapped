@@ -10,6 +10,7 @@ import { useSmoothScroll } from './hooks/useSmoothScroll';
 import { gsap, prefersReducedMotion } from './utils/gsapSetup';
 import { INITIAL_FORM_DATA } from './utils/themes';
 import { clearShareHash, readShareFromHash } from './utils/share';
+import { preloadAllAssets } from './utils/assets';
 import { musicBox } from './utils/audio';
 
 export default function App() {
@@ -29,6 +30,11 @@ export default function App() {
 
   const isOverlayActive = overlayStage !== 'none' || shareOpen;
   const { scrollToTop } = useSmoothScroll({ paused: isOverlayActive });
+
+  // Preload all GIFs, 3D gift cutouts, and Polaroid images immediately on first load
+  useEffect(() => {
+    preloadAllAssets();
+  }, []);
 
   // Subtle snowfall depth parallax synced to scroll + tactile button press
   useEffect(() => {
