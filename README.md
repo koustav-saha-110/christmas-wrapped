@@ -20,10 +20,18 @@ A free, zero-storage interactive Christmas surprise creator — create a persona
   - `A note for you` fixed-height scrollable lined stationery (`Dear ...` / `From ...`) with wax-seal P.S. reveal
   - `Turn it up` dancing snowman GIF + auto-playing responsive YouTube song embed (auto-pauses the built-in Jingle Bells music box while playing and resumes when you leave)
   - `Merry Christmas, {name}` finale with animated hugging puppies GIF
-- **100% Free, Zero Image Storage Sharing**:
-  - **Shareable URL (`#gift2=...`)** with selectable **Balanced / HD Clear / Ultra HD** WebP photo quality embedded directly in the `#` hash fragment (never sent to any server)
-  - **Compact QR Code** when photo embedding is turned off
-  - **Download Keepsake Card (`.png`)** rendered via `<canvas>` right in the browser
+- **Privacy-First Zero-Knowledge Sharing (100% Free)**:
+  - **Encrypted Short Link (`?g=<id>#k=<key>`)**: Photos + letter are encrypted in the browser with **AES-256-GCM** (Web Crypto API) *before* upload. The decryption key lives **only** in the `#k=` URL fragment (never sent to any server). Resulting links are ~100 chars — ideal for WhatsApp, Instagram, SMS, and tiny scannable QR codes.
+  - **Auto-Expires & Manual Delete**: Choose **24 hours** or **7 days** auto-expiry, or click **Delete now** in the share modal to immediately erase the ciphertext.
+  - **Local Fallback**: Works seamlessly without Vercel Blob during local dev (`#gift2=` / compact QR link).
+  - **Download Keepsake Card (`.png`)**: Auto-sized Canvas PNG that fits the entire letter + P.S. note.
+
+## Enable Short Encrypted Links on Vercel (1 minute, free)
+1. Deploy this repo to Vercel (`git push`).
+2. In your Vercel project dashboard → **Storage** → **Create Database / Store** → choose **Blob** (free Hobby tier).
+3. Connect the Blob store to your project (Vercel automatically adds `BLOB_READ_WRITE_TOKEN`) and **Redeploy**.
+
+After that, **Generate Private Short Link** produces ~100-char end-to-end encrypted URLs with full HD photos that auto-expire automatically!
 
 ## Run Locally
 

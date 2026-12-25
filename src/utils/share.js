@@ -1,15 +1,23 @@
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from 'lz-string';
 import { compressForUrlHash, byteLength, isValidImageDataUrl } from './image';
+import { decryptGiftPayload, encryptGiftPayload } from './crypto';
 import { DEFAULT_LETTER, THEMES } from './themes';
 
 const HASH_PREFIX_V1 = 'gift=';
 const HASH_PREFIX_V2 = 'gift2=';
+const KEY_HASH_PREFIX = 'k=';
+const ID_RE = /^[a-f0-9-]{36}$/;
+
 export const QR_SAFE_BYTE_LIMIT = 2400;
 
-// Sharp quality presets for zero-storage #hash URLs.
 export const PHOTO_QUALITY_PRESETS = {
-  ultra: { id: 'ultra', label: 'Ultra HD', maxDim: 1920, quality: 0.99 },
+  ultra: { id: 'ultra', label: 'HD Clear', maxDim: 1080, quality: 0.86 },
 };
+
+export const EXPIRY_OPTIONS = [
+  { hours: 24, label: '24 hours' },
+  { hours: 168, label: '7 days' },
+];
 
 function toBase64Url(str) {
   const bytes = new TextEncoder().encode(str);
@@ -35,9 +43,6 @@ function fromBase64Url(b64url) {
   return new TextDecoder().decode(bytes);
 }
 
-/**
- * Strips the repeated data-URI header to make URL payloads smaller & cleaner.
- */
 function packImageDataUrl(dataUrl) {
   if (!isValidImageDataUrl(dataUrl)) return '';
   if (dataUrl.startsWith('data:image/webp;base64,')) {
@@ -93,12 +98,7 @@ function getRawHashFragment() {
   return hrefIdx !== -1 ? window.location.href.slice(hrefIdx + 1) : '';
 }
 
-/**
- * Builds a zero-storage shareable URL where the entire greeting (and photos,
- * when enabled) lives directly in the URL #hash fragment.
- * Uses adaptive compression so 3 photos stay safe for browser URLs/clipboards.
- */
-export async function buildSharePayload(data, includePhotos = true, qualityPreset = 'ultra') {
+async function preparePayloadObject(data, includePhotos, maxDim = 1080, quality = 0.86) {
   const basePayload = {
     v: 2,
     s: (data.sender || '').trim(),
@@ -110,53 +110,163 @@ export async function buildSharePayload(data, includePhotos = true, qualityPrese
     p: (data.ps || '').trim(),
   };
 
-  const baseUrl = window.location.href.split('#')[0];
-  let bestUrl = '';
-  let bestSize = 0;
-  let bestThumbs = [];
-  let hasPhotos = false;
-
+  let thumbs = [];
   const validPhotos = (data.photos || []).filter((p) => p && isValidImageDataUrl(p.full));
 
   if (includePhotos && validPhotos.length > 0) {
-    const preset = PHOTO_QUALITY_PRESETS[qualityPreset] || PHOTO_QUALITY_PRESETS.ultra;
-    const compressed = await Promise.all(
+    thumbs = await Promise.all(
       [0, 1, 2].map((i) => {
         const photo = data.photos?.[i];
         return photo && isValidImageDataUrl(photo.full)
-          ? compressForUrlHash(photo.full, preset.maxDim, preset.quality)
+          ? compressForUrlHash(photo.full, maxDim, quality)
           : '';
       })
     );
-
-    const packed = compressed.map(packImageDataUrl);
-    const payload = { ...basePayload, i: packed };
-    const encoded = toBase64Url(JSON.stringify(payload));
-    bestUrl = `${baseUrl}#${HASH_PREFIX_V2}${encoded}`;
-    bestSize = byteLength(bestUrl);
-    bestThumbs = compressed;
-    hasPhotos = packed.some(Boolean);
-  } else {
-    const encoded = compressToEncodedURIComponent(JSON.stringify(basePayload));
-    bestUrl = `${baseUrl}#${HASH_PREFIX_V1}${encoded}`;
-    bestSize = byteLength(bestUrl);
-    bestThumbs = [];
-    hasPhotos = false;
+    basePayload.i = thumbs.map(packImageDataUrl);
   }
 
   return {
-    url: bestUrl,
-    sizeBytes: bestSize,
-    qrSafe: bestSize <= QR_SAFE_BYTE_LIMIT,
-    hasPhotos,
-    embeddedCount: bestThumbs.filter(isValidImageDataUrl).length,
-    embeddedThumbs: bestThumbs,
+    payload: basePayload,
+    thumbs,
+    hasPhotos: thumbs.some(isValidImageDataUrl),
   };
 }
 
 /**
- * Reads and decodes a shared greeting (v2 base64url or v1 lz-string) from the current URL hash.
+ * Zero-Knowledge Encrypted Short Link:
+ * Encrypts photos + message right in the browser (AES-256-GCM), uploads ONLY unreadable
+ * ciphertext to /api/gift with auto-expiry, and keeps the decryption key in #k=.
+ * Resulting URL is ~100 chars — works in WhatsApp, IG, SMS, and scannable QR codes!
  */
+export async function createEncryptedShareLink(data, ttlHours = 168) {
+  const preset = PHOTO_QUALITY_PRESETS.ultra;
+  const { payload, thumbs, hasPhotos } = await preparePayloadObject(
+    data,
+    true,
+    preset.maxDim,
+    preset.quality
+  );
+
+  const { blobBytes, keyBase64Url } = await encryptGiftPayload(payload);
+
+  const res = await fetch(`/api/gift?ttl=${encodeURIComponent(ttlHours)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: blobBytes,
+  });
+
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    const err = new Error(errBody.error || `UPLOAD_FAILED_${res.status}`);
+    err.status = res.status;
+    err.code = errBody.error;
+    throw err;
+  }
+
+  const { id, expiresAt, deleteToken } = await res.json();
+  const baseUrl = `${window.location.origin}${window.location.pathname}`;
+  const url = `${baseUrl}?g=${id}#${KEY_HASH_PREFIX}${keyBase64Url}`;
+
+  return {
+    url,
+    id,
+    expiresAt,
+    ttlHours,
+    deleteToken,
+    sizeBytes: byteLength(url),
+    encryptedBytes: blobBytes.length,
+    qrSafe: true,
+    isEncrypted: true,
+    hasPhotos,
+    embeddedCount: thumbs.filter(isValidImageDataUrl).length,
+    embeddedThumbs: thumbs,
+  };
+}
+
+export async function deleteEncryptedShareLink(id, deleteToken) {
+  const res = await fetch(
+    `/api/gift?id=${encodeURIComponent(id)}&token=${encodeURIComponent(deleteToken)}`,
+    { method: 'DELETE' }
+  );
+  if (!res.ok) {
+    throw new Error('Could not delete link.');
+  }
+  return true;
+}
+
+export function readEncryptedLinkParams() {
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('g') || '';
+  if (!ID_RE.test(id)) return null;
+
+  const rawHash = getRawHashFragment();
+  const idx = rawHash.indexOf(KEY_HASH_PREFIX);
+  if (idx === -1) return null;
+
+  const key = rawHash.slice(idx + KEY_HASH_PREFIX.length).split('&')[0].trim();
+  if (!key) return null;
+
+  return { id, key };
+}
+
+export async function loadEncryptedShareFromUrl({ id, key }) {
+  const res = await fetch(`/api/gift?id=${encodeURIComponent(id)}`);
+  if (res.status === 410) {
+    throw new Error('This surprise link has expired and been automatically deleted.');
+  }
+  if (res.status === 404) {
+    throw new Error('This surprise link was deleted or does not exist.');
+  }
+  if (!res.ok) {
+    throw new Error('Could not load this encrypted surprise link.');
+  }
+
+  const buffer = await res.arrayBuffer();
+  try {
+    const parsed = await decryptGiftPayload(buffer, key);
+    const normalized = normalizeParsedPayload(parsed);
+    if (!normalized) throw new Error('Invalid decrypted payload.');
+    return normalized;
+  } catch {
+    throw new Error('Could not decrypt this link — make sure the full URL including #k= was copied.');
+  }
+}
+
+/**
+ * Local offline fallback (no server upload at all): embeds payload in #gift2= or #gift=.
+ */
+export async function buildSharePayload(data, includePhotos = true, qualityPreset = 'ultra') {
+  const preset = PHOTO_QUALITY_PRESETS[qualityPreset] || PHOTO_QUALITY_PRESETS.ultra;
+  const { payload, thumbs, hasPhotos } = await preparePayloadObject(
+    data,
+    includePhotos,
+    preset.maxDim,
+    preset.quality
+  );
+
+  const baseUrl = window.location.href.split('#')[0].split('?')[0];
+  let bestUrl = '';
+
+  if (hasPhotos) {
+    const encoded = toBase64Url(JSON.stringify(payload));
+    bestUrl = `${baseUrl}#${HASH_PREFIX_V2}${encoded}`;
+  } else {
+    const encoded = compressToEncodedURIComponent(JSON.stringify(payload));
+    bestUrl = `${baseUrl}#${HASH_PREFIX_V1}${encoded}`;
+  }
+
+  const bestSize = byteLength(bestUrl);
+  return {
+    url: bestUrl,
+    sizeBytes: bestSize,
+    qrSafe: bestSize <= QR_SAFE_BYTE_LIMIT,
+    isEncrypted: false,
+    hasPhotos,
+    embeddedCount: thumbs.filter(isValidImageDataUrl).length,
+    embeddedThumbs: thumbs,
+  };
+}
+
 export function readShareFromHash() {
   const rawHash = getRawHashFragment();
   if (!rawHash) return null;
@@ -178,7 +288,7 @@ export function readShareFromHash() {
       return normalizeParsedPayload(JSON.parse(json));
     }
   } catch (err) {
-    console.warn('Could not decode shared gift URL (it may have been truncated when copied):', err);
+    console.warn('Could not decode shared gift URL:', err);
     return null;
   }
 
@@ -186,7 +296,6 @@ export function readShareFromHash() {
 }
 
 export function clearShareHash() {
-  if (window.location.hash) {
-    window.history.replaceState(null, '', window.location.href.split('#')[0]);
-  }
+  const cleanUrl = window.location.pathname;
+  window.history.replaceState(null, '', cleanUrl);
 }

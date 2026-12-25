@@ -9,7 +9,12 @@ import { DoorOverlay, PresentOverlay } from './components/IntroOverlays';
 import { useSmoothScroll } from './hooks/useSmoothScroll';
 import { gsap, prefersReducedMotion } from './utils/gsapSetup';
 import { INITIAL_FORM_DATA } from './utils/themes';
-import { clearShareHash, readShareFromHash } from './utils/share';
+import {
+  clearShareHash,
+  loadEncryptedShareFromUrl,
+  readEncryptedLinkParams,
+  readShareFromHash,
+} from './utils/share';
 import { preloadAllAssets } from './utils/assets';
 import { musicBox } from './utils/audio';
 
@@ -23,6 +28,8 @@ export default function App() {
     readShareFromHash() ? 'present' : 'none'
   );
   const [flowKey, setFlowKey] = useState(0);
+  const [decrypting, setDecrypting] = useState(() => Boolean(readEncryptedLinkParams()));
+  const [linkError, setLinkError] = useState('');
   const [shareOpen, setShareOpen] = useState(false);
   const [musicPlaying, setMusicPlaying] = useState(false);
   const userMutedRef = useRef(false);
@@ -76,9 +83,56 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', activeData.theme || 'crimson');
   }, [activeData.theme]);
 
+  // Fetch & decrypt zero-knowledge encrypted link (?g=<id>#k=<key>) purely in browser
+  useEffect(() => {
+    const encParams = readEncryptedLinkParams();
+    if (!encParams) return undefined;
+
+    let active = true;
+    setDecrypting(true);
+    setLinkError('');
+
+    loadEncryptedShareFromUrl(encParams)
+      .then((incoming) => {
+        if (!active) return;
+        setSharedData(incoming);
+        setMode('shared');
+        setFlowKey((k) => k + 1);
+        setOverlayStage('present');
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLinkError(err.message || 'Could not open this encrypted surprise link.');
+      })
+      .finally(() => {
+        if (active) setDecrypting(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Listen for hash changes if user pastes a gift link
   useEffect(() => {
     const onHashChange = () => {
+      const encParams = readEncryptedLinkParams();
+      if (encParams) {
+        setShareOpen(false);
+        setDecrypting(true);
+        setLinkError('');
+        loadEncryptedShareFromUrl(encParams)
+          .then((incoming) => {
+            setSharedData(incoming);
+            setMode('shared');
+            setFlowKey((k) => k + 1);
+            setOverlayStage('present');
+          })
+          .catch((err) => setLinkError(err.message || 'Could not open this link.'))
+          .finally(() => setDecrypting(false));
+        return;
+      }
+
       const incoming = readShareFromHash();
       if (incoming) {
         setShareOpen(false);
@@ -174,6 +228,7 @@ export default function App() {
   const handleExitToEditor = () => {
     clearShareHash();
     setSharedData(null);
+    setLinkError('');
     setMode('creator');
     setOverlayStage('none');
     scrollToTop(false);
@@ -185,7 +240,30 @@ export default function App() {
       <Snowfall />
       <SparkleCanvas ref={sparkleRef} />
 
-      {mode === 'creator' && (
+      {decrypting && (
+        <section className="min-h-screen px-5 flex flex-col items-center justify-center text-center relative z-10">
+          <h1>Opening your surprise…</h1>
+          <p className="text-[17px] opacity-90 max-w-md">
+            Decrypting securely right in your browser 🔒
+          </p>
+        </section>
+      )}
+
+      {!decrypting && linkError && (
+        <section className="min-h-screen px-5 flex flex-col items-center justify-center text-center relative z-10">
+          <h1>Oops!</h1>
+          <p className="text-[17px] opacity-95 max-w-md mb-5">{linkError}</p>
+          <button
+            type="button"
+            className="btn btn-gold cursor-pointer font-extrabold text-[17px] border-0 rounded-full px-6 py-3"
+            onClick={handleExitToEditor}
+          >
+            Create your own ✨
+          </button>
+        </section>
+      )}
+
+      {!decrypting && !linkError && mode === 'creator' && (
         <CreatorForm
           data={formData}
           onChange={setFormData}
@@ -194,7 +272,7 @@ export default function App() {
         />
       )}
 
-      {(mode === 'preview' || mode === 'shared') && (
+      {!decrypting && !linkError && (mode === 'preview' || mode === 'shared') && (
         <SurpriseFlow
           key={flowKey}
           data={activeData}
