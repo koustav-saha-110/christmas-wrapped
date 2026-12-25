@@ -1,48 +1,24 @@
-import { decompressFromEncodedURIComponent } from 'lz-string';
-import { compressForUrlHash, isValidImageDataUrl } from './image';
+import { byteLength, compressForUrlHash, isValidImageDataUrl } from './image';
 import { DEFAULT_LETTER, THEMES } from './themes';
 
-const HASH_PREFIX_V1 = 'gift=';
-const HASH_PREFIX_V2 = 'gift2=';
 const QUERY_PARAM = 'g';
+const MAX_UPLOAD_BYTES = 3.8 * 1024 * 1024; // safely under Vercel's 4.5 MB body limit
 
-function fromBase64Url(b64url) {
-  const clean = decodeURIComponent(b64url)
-    .replace(/\s+/g, '')
-    .replace(/-/g, '+')
-    .replace(/_/g, '/');
-  const padded = clean + '='.repeat((4 - (clean.length % 4)) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return new TextDecoder().decode(bytes);
-}
+const UPLOAD_TIERS = [
+  [1080, 0.84],
+  [900, 0.78],
+  [760, 0.72],
+];
 
-function unpackImageDataUrl(packed) {
-  if (!packed || typeof packed !== 'string') return '';
-  let out = '';
-  if (packed.startsWith('w:')) {
-    out = `data:image/webp;base64,${packed.slice(2)}`;
-  } else if (packed.startsWith('j:')) {
-    out = `data:image/jpeg;base64,${packed.slice(2)}`;
-  } else if (packed.startsWith('data:image/')) {
-    out = packed;
-  }
-  return isValidImageDataUrl(out) ? out : '';
-}
-
-function normalizeParsedPayload(parsed) {
+function normalizeRecord(parsed) {
   if (!parsed || !parsed.sender || !parsed.receiver) return null;
 
   const photos = [0, 1, 2].map((i) => {
-    const src = parsed.photoUrls?.[i] || '';
-    return src ? { full: src, name: `Memory ${i + 1}` } : null;
+    const src = Array.isArray(parsed.photos) ? parsed.photos[i] : '';
+    return isValidImageDataUrl(src) ? { full: src, name: `Memory ${i + 1}` } : null;
   });
 
   return {
-    id: parsed.id || '',
     sender: String(parsed.sender).slice(0, 30),
     receiver: String(parsed.receiver).slice(0, 30),
     theme: THEMES[parsed.theme] ? parsed.theme : 'crimson',
@@ -56,133 +32,101 @@ function normalizeParsedPayload(parsed) {
   };
 }
 
-function normalizeLegacyHashPayload(parsed) {
-  if (!parsed || !parsed.s || !parsed.r) return null;
-  return normalizeParsedPayload({
-    sender: parsed.s,
-    receiver: parsed.r,
-    theme: parsed.t,
-    letter: parsed.l,
-    captions: parsed.c,
-    songUrl: parsed.y,
-    ps: parsed.p,
-    photoUrls: [0, 1, 2].map((i) => unpackImageDataUrl(Array.isArray(parsed.i) ? parsed.i[i] : '')),
-  });
-}
+/**
+ * Compresses the 3 uploaded photos to sharp HD WebP (auto-stepping down only if
+ * total payload exceeds 3.8 MB) and stores them via /api/surprise, returning a
+ * tiny ~40-character URL built specifically for instant QR code scanning.
+ */
+export async function createShortShareUrl(data) {
+  const baseFields = {
+    sender: (data.sender || '').trim(),
+    receiver: (data.receiver || '').trim(),
+    theme: THEMES[data.theme] ? data.theme : 'crimson',
+    letter: (data.letter || DEFAULT_LETTER).trim(),
+    captions: (data.captions || ['', '', '']).map((c) => (c || '').trim()),
+    songUrl: (data.songUrl || '').trim(),
+    ps: (data.ps || '').trim(),
+  };
 
-function getRawHashFragment() {
-  if (window.location.hash && window.location.hash.length > 1) {
-    return window.location.hash.slice(1);
+  let photos = ['', '', ''];
+  let serialized = '';
+
+  for (const [maxDim, quality] of UPLOAD_TIERS) {
+    photos = await Promise.all(
+      [0, 1, 2].map((i) => {
+        const photo = data.photos?.[i];
+        return photo && isValidImageDataUrl(photo.full)
+          ? compressForUrlHash(photo.full, maxDim, quality)
+          : '';
+      })
+    );
+    serialized = JSON.stringify({ ...baseFields, photos });
+    if (byteLength(serialized) <= MAX_UPLOAD_BYTES) break;
   }
-  const hrefIdx = window.location.href.indexOf('#');
-  return hrefIdx !== -1 ? window.location.href.slice(hrefIdx + 1) : '';
-}
-
-/**
- * Returns the short ?g=<id> share ID from the current URL, if present.
- */
-export function getShareIdFromUrl() {
-  const params = new URLSearchParams(window.location.search);
-  const id = (params.get(QUERY_PARAM) || '').trim();
-  return /^[A-Za-z0-9_-]{6,16}$/.test(id) ? id : '';
-}
-
-/**
- * Uploads the surprise + sharp HD WebP photos to Vercel Blob via /api/surprise
- * and returns a short, shareable URL like https://your-app.vercel.app/?g=abc12345
- */
-export async function uploadSurpriseToBlob(data) {
-  const compressedPhotos = await Promise.all(
-    [0, 1, 2].map((i) => {
-      const photo = data.photos?.[i];
-      if (!photo?.full) return '';
-      // If already a Blob CDN URL, we pass empty (caller handles re-use/new uploads)
-      if (!isValidImageDataUrl(photo.full)) return '';
-      return compressForUrlHash(photo.full, 1080, 0.86);
-    })
-  );
 
   const res = await fetch('/api/surprise', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      sender: (data.sender || '').trim(),
-      receiver: (data.receiver || '').trim(),
-      theme: THEMES[data.theme] ? data.theme : 'crimson',
-      letter: (data.letter || DEFAULT_LETTER).trim(),
-      captions: (data.captions || ['', '', '']).map((c) => (c || '').trim()),
-      songUrl: (data.songUrl || '').trim(),
-      ps: (data.ps || '').trim(),
-      photos: compressedPhotos,
-    }),
+    body: serialized,
   });
 
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok || !payload.id) {
+  let body = {};
+  try {
+    body = await res.json();
+  } catch {
     throw new Error(
-      payload.error ||
-        'Could not create short link. If testing locally, run "npx vercel dev" instead of "npm run dev".'
+      'Short QR API is not running locally. Deploy to Vercel (with a Blob store connected) or run "npx vercel dev".'
     );
   }
 
-  const baseUrl = `${window.location.origin}${window.location.pathname}`;
-  const url = `${baseUrl}?${QUERY_PARAM}=${encodeURIComponent(payload.id)}`;
+  if (!res.ok) {
+    throw new Error(body.message || body.error || 'Could not create QR code.');
+  }
 
+  const url = `${window.location.origin}/?${QUERY_PARAM}=${encodeURIComponent(body.id)}`;
   return {
-    id: payload.id,
+    id: body.id,
     url,
-    photoCount: payload.photoCount || 0,
+    expiresInDays: body.expiresInDays || 14,
+    photoCount: photos.filter(isValidImageDataUrl).length,
   };
 }
 
 /**
- * Loads a shared surprise by its short ?g=<id> from Vercel Blob.
+ * Returns the short surprise ID from the current URL query string (`?g=...`), if present.
  */
-export async function fetchSurpriseById(id) {
+export function readGiftIdFromUrl() {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const id = (params.get(QUERY_PARAM) || '').trim();
+  return id || null;
+}
+
+/**
+ * Fetches a shared surprise by short ID from /api/surprise.
+ */
+export async function fetchSharedSurprise(id) {
   const res = await fetch(`/api/surprise?id=${encodeURIComponent(id)}`);
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(payload.error || 'This surprise link could not be loaded.');
+  let body = {};
+  try {
+    body = await res.json();
+  } catch {
+    throw new Error('Could not load this Christmas surprise.');
   }
-  const normalized = normalizeParsedPayload(payload);
+
+  if (!res.ok) {
+    throw new Error(body.error || 'This Christmas surprise could not be found or has expired.');
+  }
+
+  const normalized = normalizeRecord(body);
   if (!normalized) {
-    throw new Error('This surprise link is incomplete.');
+    throw new Error('This Christmas surprise data is invalid.');
   }
   return normalized;
 }
 
-/**
- * Backward-compatible reader for older #gift= / #gift2= hash links.
- */
-export function readShareFromHash() {
-  const rawHash = getRawHashFragment();
-  if (!rawHash) return null;
-
-  try {
-    const idx2 = rawHash.indexOf(HASH_PREFIX_V2);
-    if (idx2 !== -1) {
-      const encoded = rawHash.slice(idx2 + HASH_PREFIX_V2.length).split('&')[0].trim();
-      const json = fromBase64Url(encoded);
-      if (!json) return null;
-      return normalizeLegacyHashPayload(JSON.parse(json));
-    }
-
-    const idx1 = rawHash.indexOf(HASH_PREFIX_V1);
-    if (idx1 !== -1) {
-      const encoded = rawHash.slice(idx1 + HASH_PREFIX_V1.length).split('&')[0].trim();
-      const json = decompressFromEncodedURIComponent(encoded);
-      if (!json) return null;
-      return normalizeLegacyHashPayload(JSON.parse(json));
-    }
-  } catch (err) {
-    console.warn('Could not decode legacy hash gift URL:', err);
-    return null;
-  }
-
-  return null;
-}
-
-export function clearShareFromUrl() {
+export function clearShareUrl() {
+  if (typeof window === 'undefined') return;
   if (window.location.search || window.location.hash) {
     window.history.replaceState(null, '', window.location.pathname);
   }

@@ -342,7 +342,7 @@ export default function CreatorForm({ data, onChange, onPreview, onOpenShare }) 
 
           <p className="privacy-note mt-2 text-xs font-bold text-[#1f6a4d] bg-[#edf7f2] px-[11px] py-[7px] rounded-[10px] flex items-center gap-1.5">
             <span>🔒</span>
-            <span>Photos stay 100% in your browser — never uploaded or stored on any server.</span>
+            <span>Shared via short QR code — auto-deletes after 14 days.</span>
           </p>
         </div>
 
@@ -428,7 +428,7 @@ export default function CreatorForm({ data, onChange, onPreview, onOpenShare }) 
             className="btn btn-cream btn-sm w-full cursor-pointer font-extrabold text-sm border-0 rounded-full px-4 py-[9px] inline-flex items-center justify-center gap-2 transition hover:brightness-105"
             onClick={handleQuickShare}
           >
-            Share / Download Free (No storage)
+            Generate QR Code
           </button>
         </div>
         </div>

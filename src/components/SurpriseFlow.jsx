@@ -792,7 +792,7 @@ export default function SurpriseFlow({
             </button>
             {isPreview ? (
               <button type="button" className={`${btnGold} min-w-[168px]`} onClick={onOpenShare}>
-                Generate link
+                Generate QR Code
               </button>
             ) : (
               <button type="button" className={`${btnGold} min-w-[168px]`} onClick={onExitToEditor}>

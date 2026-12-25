@@ -9,29 +9,19 @@ import { DoorOverlay, PresentOverlay } from './components/IntroOverlays';
 import { useSmoothScroll } from './hooks/useSmoothScroll';
 import { gsap, prefersReducedMotion } from './utils/gsapSetup';
 import { INITIAL_FORM_DATA } from './utils/themes';
-import {
-  clearShareFromUrl,
-  fetchSurpriseById,
-  getShareIdFromUrl,
-  readShareFromHash,
-} from './utils/share';
+import { clearShareUrl, fetchSharedSurprise, readGiftIdFromUrl } from './utils/share';
 import { preloadAllAssets } from './utils/assets';
 import { musicBox } from './utils/audio';
 
 export default function App() {
   const sparkleRef = useRef(null);
+  const initialGiftId = useRef(readGiftIdFromUrl()).current;
 
   const [formData, setFormData] = useState(INITIAL_FORM_DATA);
-  const [initialShareId] = useState(() => getShareIdFromUrl());
-  const [sharedData, setSharedData] = useState(() => (initialShareId ? null : readShareFromHash()));
-  const [mode, setMode] = useState(() => {
-    if (initialShareId) return 'loading';
-    return readShareFromHash() ? 'shared' : 'creator';
-  });
+  const [sharedData, setSharedData] = useState(null);
+  const [mode, setMode] = useState(initialGiftId ? 'loading' : 'creator');
   const [loadError, setLoadError] = useState('');
-  const [overlayStage, setOverlayStage] = useState(() =>
-    !initialShareId && readShareFromHash() ? 'present' : 'none'
-  );
+  const [overlayStage, setOverlayStage] = useState('none');
   const [flowKey, setFlowKey] = useState(0);
   const [shareOpen, setShareOpen] = useState(false);
   const [musicPlaying, setMusicPlaying] = useState(false);
@@ -41,12 +31,34 @@ export default function App() {
   const isOverlayActive = overlayStage !== 'none' || shareOpen;
   const { scrollToTop } = useSmoothScroll({ paused: isOverlayActive });
 
-  // Preload all GIFs, 3D gift cutouts, and Polaroid images immediately on first load
   useEffect(() => {
     preloadAllAssets();
   }, []);
 
-  // Subtle snowfall depth parallax synced to scroll + tactile button press
+  // Load shared surprise when opened via short QR code URL (`?g=...`)
+  useEffect(() => {
+    if (!initialGiftId) return undefined;
+    let active = true;
+
+    fetchSharedSurprise(initialGiftId)
+      .then((incoming) => {
+        if (!active) return;
+        setSharedData(incoming);
+        setMode('shared');
+        setFlowKey((k) => k + 1);
+        setOverlayStage('present');
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(err.message || 'This Christmas surprise could not be found.');
+        setMode('error');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [initialGiftId]);
+
   useEffect(() => {
     if (prefersReducedMotion()) return undefined;
     const ctx = gsap.context(() => {
@@ -81,57 +93,17 @@ export default function App() {
 
   const activeData = mode === 'shared' && sharedData ? sharedData : formData;
 
-  // Apply selected theme cleanly on <html>
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', activeData.theme || 'crimson');
   }, [activeData.theme]);
 
-  // Fetch shared surprise from Vercel Blob when opened via ?g=<id>
   useEffect(() => {
-    if (!initialShareId) return undefined;
-    let active = true;
-    setLoadError('');
-
-    fetchSurpriseById(initialShareId)
-      .then((incoming) => {
-        if (!active) return;
-        setSharedData(incoming);
-        setMode('shared');
-        setFlowKey((k) => k + 1);
-        setOverlayStage('present');
-      })
-      .catch((err) => {
-        if (!active) return;
-        setLoadError(err.message || 'This surprise link could not be loaded.');
-        setMode('error');
-      });
-
     return () => {
-      active = false;
-    };
-  }, [initialShareId]);
-
-  // Listen for hash changes if user pastes a legacy #gift/#gift2 link
-  useEffect(() => {
-    const onHashChange = () => {
-      const incoming = readShareFromHash();
-      if (incoming) {
-        setShareOpen(false);
-        setSharedData(incoming);
-        setMode('shared');
-        setFlowKey((k) => k + 1);
-        setOverlayStage('present');
-      }
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => {
-      window.removeEventListener('hashchange', onHashChange);
       musicBox.stop();
     };
   }, []);
 
-  // Auto-start music immediately on open; if the browser blocks autoplay until
-  // the first gesture, resume cleanly on the very first click/tap/keypress.
+  // Auto-start music immediately on open; resume on first interaction if blocked by browser autoplay policy
   useEffect(() => {
     const tryStart = () => {
       if (userMutedRef.current || songActiveRef.current) return;
@@ -140,7 +112,6 @@ export default function App() {
         setMusicPlaying(true);
         cleanup();
       } else {
-        // Also re-check after resume promise settles
         window.setTimeout(() => {
           if (!userMutedRef.current && !songActiveRef.current && musicBox.isRunning()) {
             setMusicPlaying(true);
@@ -150,9 +121,7 @@ export default function App() {
       }
     };
 
-    const onFirstGesture = () => {
-      tryStart();
-    };
+    const onFirstGesture = () => tryStart();
 
     const cleanup = () => {
       window.removeEventListener('pointerdown', onFirstGesture);
@@ -207,7 +176,7 @@ export default function App() {
   };
 
   const handleExitToEditor = () => {
-    clearShareFromUrl();
+    clearShareUrl();
     setSharedData(null);
     setLoadError('');
     setMode('creator');
@@ -222,22 +191,21 @@ export default function App() {
       <SparkleCanvas ref={sparkleRef} />
 
       {mode === 'loading' && (
-        <section className="scr min-h-screen px-6 flex flex-col items-center justify-center relative z-10 text-center">
-          <h2>Unwrapping your surprise…</h2>
-          <p className="text-[17px] opacity-90">Loading photos &amp; memories</p>
+        <section className="min-h-screen px-5 flex flex-col items-center justify-center text-center relative z-10">
+          <h1>Unwrapping your surprise…</h1>
         </section>
       )}
 
       {mode === 'error' && (
-        <section className="scr min-h-screen px-6 flex flex-col items-center justify-center relative z-10 text-center gap-3">
-          <h2>Couldn&apos;t open this link</h2>
-          <p className="text-[17px] opacity-90 max-w-md">{loadError}</p>
+        <section className="min-h-screen px-5 flex flex-col items-center justify-center text-center gap-4 relative z-10">
+          <h1>Oops!</h1>
+          <p className="max-w-md text-lg opacity-95">{loadError}</p>
           <button
             type="button"
-            className="btn btn-gold cursor-pointer font-extrabold text-[17px] border-0 rounded-full px-6 py-3 mt-2"
+            className="btn btn-gold cursor-pointer font-extrabold text-[17px] border-0 rounded-full px-6 py-3"
             onClick={handleExitToEditor}
           >
-            Create your own surprise
+            Create your own
           </button>
         </section>
       )}

@@ -15,9 +15,6 @@ const THEME_STRIPE = {
 function loadImg(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    if (/^https?:\/\//i.test(src)) {
-      img.crossOrigin = 'anonymous';
-    }
     img.onload = () => resolve(img);
     img.onerror = reject;
     img.src = src;
